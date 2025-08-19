@@ -37,7 +37,16 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             
             if ($result->num_rows == 1) {
                 $user = $result->fetch_assoc();
-                if (password_verify($password, $user['password'])) {
+                
+                // Check if user is approved (for non-librarian users)
+                if ($user['role'] != 'librarian' && $user['approval_status'] != 'approved') {
+                    if ($user['approval_status'] == 'pending') {
+                        $error = "Your account is pending approval. Please wait for librarian approval or contact the library.";
+                    } else {
+                        $error = "Your account has been rejected. Please contact the library for more information.";
+                    }
+                    recordLoginAttempt($conn, $login_identifier, $ipAddress, false);
+                } elseif (password_verify($password, $user['password'])) {
                     // Record successful login attempt
                     recordLoginAttempt($conn, $login_identifier, $ipAddress, true);
                     

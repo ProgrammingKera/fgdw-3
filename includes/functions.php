@@ -303,7 +303,7 @@ function approveReservationRequest($conn, $requestId) {
     }
 }
 
-// Reject reservation request
+//Reject reservation request
 function rejectReservationRequest($conn, $requestId) {
     // Get request details
     $stmt = $conn->prepare("

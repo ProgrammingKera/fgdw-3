@@ -56,6 +56,79 @@ $overdueBooks = array_filter($currentBooks, function($book) {
 <div class="container">
     <h1 class="page-book_name">My Book Returns</h1>
 
+    <?php
+    // Also show approved requests awaiting collection here
+    $awaitingSql = "
+        SELECT br.*, b.book_name, b.author, b.book_no
+        FROM book_requests br
+        JOIN books b ON br.book_id = b.id
+        WHERE br.user_id = ? AND br.status = 'approved' AND br.collected = 0
+        ORDER BY br.approved_at DESC
+    ";
+    $stmt = $conn->prepare($awaitingSql);
+    $stmt->bind_param("i", $userId);
+    $stmt->execute();
+    $awaitingRes = $stmt->get_result();
+    $awaiting = [];
+    while ($r = $awaitingRes->fetch_assoc()) { $awaiting[] = $r; }
+    ?>
+
+    <?php if (count($awaiting) > 0): ?>
+    <div class="card mb-4">
+        <div class="card-header">
+            <h3><i class="fas fa-clock text-warning"></i> Approved – Awaiting Collection</h3>
+        </div>
+        <div class="card-body">
+            <div class="table-container">
+                <table class="table table-striped">
+                    <thead>
+                        <tr>
+                            <th>Book</th>
+                            <th>Approved On</th>
+                            <th>Expires On</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($awaiting as $req): ?>
+                        <tr class="<?php echo strtotime($req['expires_at']) < time() ? 'table-danger' : ''; ?>">
+                            <td>
+                                <strong><?php echo htmlspecialchars($req['book_name']); ?></strong><br>
+                                <small class="text-muted">by <?php echo htmlspecialchars($req['author']); ?></small>
+                                <?php if (!empty($req['book_no'])): ?>
+                                    <br><small class="text-muted">Book No: <?php echo htmlspecialchars($req['book_no']); ?></small>
+                                <?php endif; ?>
+                            </td>
+                            <td><?php echo date('M d, Y H:i', strtotime($req['approved_at'])); ?></td>
+                            <td>
+                                <?php 
+                                $expiresAt = strtotime($req['expires_at']);
+                                $now = time();
+                                echo date('M d, Y H:i', $expiresAt);
+                                if ($expiresAt < $now) {
+                                    echo '<br><small class="text-danger"><strong>EXPIRED</strong></small>';
+                                } else {
+                                    $hoursLeft = ceil(($expiresAt - $now) / 3600);
+                                    echo '<br><small class="text-info">' . $hoursLeft . ' hours left</small>';
+                                }
+                                ?>
+                            </td>
+                            <td>
+                                <?php if ($expiresAt < $now): ?>
+                                    <span class="badge badge-danger">Expired</span>
+                                <?php else: ?>
+                                    <span class="badge badge-warning">Approved – Collect from Library</span>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <?php endif; ?>
+
     <!-- Quick Stats -->
     <div class="stats-container mb-4">
         <div class="stat-card">

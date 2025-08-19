@@ -67,7 +67,7 @@ if (isset($_POST['cancel_reservation_request'])) {
 
 // Get all book requests for the user
 $sql = "
-    SELECT br.*, b.book_name, b.author, b.book_no, b.available_quantity, 'book' as request_type
+    SELECT br.*, b.book_name, b.author, b.book_no, b.available_quantity, 'book' as request_type, br.collected, br.expires_at, br.approved_at, br.collected_at
     FROM book_requests br
     JOIN books b ON br.book_id = b.id
     WHERE br.user_id = ?
@@ -110,6 +110,7 @@ $pendingBookRequests = array_filter($bookRequests, function($req) { return $req[
 $approvedBookRequests = array_filter($bookRequests, function($req) { return $req['status'] == 'approved'; });
 $rejectedBookRequests = array_filter($bookRequests, function($req) { return $req['status'] == 'rejected'; });
 $cancelledBookRequests = array_filter($bookRequests, function($req) { return $req['status'] == 'cancelled'; });
+$expiredBookRequests = array_filter($bookRequests, function($req) { return $req['status'] == 'expired'; });
 
 $pendingReservationRequests = array_filter($reservationRequests, function($req) { return $req['status'] == 'pending'; });
 $approvedReservationRequests = array_filter($reservationRequests, function($req) { return $req['status'] == 'approved'; });
@@ -153,6 +154,13 @@ $cancelledReservationRequests = array_filter($reservationRequests, function($req
             <div class="stat-info">
                 <div class="stat-number"><?php echo count($approvedBookRequests) + count($approvedReservationRequests); ?></div>
                 <div class="stat-label">Approved</div>
+            </div>
+        </div>
+        
+        <div class="stat-card">
+            <div class="stat-info">
+                <div class="stat-number"><?php echo count($expiredBookRequests); ?></div>
+                <div class="stat-label">Expired</div>
             </div>
         </div>
     </div>
@@ -258,6 +266,7 @@ $cancelledReservationRequests = array_filter($reservationRequests, function($req
                             <th>Type</th>
                             <th>Book Details</th>
                             <th>Request Date</th>
+                            <th>Approved Date</th>
                             <th>Notes</th>
                             <th>Status</th>
                         </tr>
@@ -277,6 +286,9 @@ $cancelledReservationRequests = array_filter($reservationRequests, function($req
                                         <span class="badge badge-primary">
                                             Book Request
                                         </span>
+                                        <?php if ($request['collected']): ?>
+                                            <br><span class="badge badge-success">Collected</span>
+                                        <?php endif; ?>
                                     <?php else: ?>
                                         <span class="badge badge-warning">
                                             Reservation Request
@@ -291,6 +303,7 @@ $cancelledReservationRequests = array_filter($reservationRequests, function($req
                                     <?php endif; ?>
                                 </td>
                                 <td><?php echo date('M d, Y H:i', strtotime($request['request_date'])); ?></td>
+                                <td><?php echo date('M d, Y H:i', strtotime($request['approved_at'])); ?></td>
                                 <td>
                                     <?php if (!empty($request['notes'])): ?>
                                         <?php echo htmlspecialchars($request['notes']); ?>
@@ -301,7 +314,19 @@ $cancelledReservationRequests = array_filter($reservationRequests, function($req
                                 <td>
                                     <span class="badge badge-success">Approved</span><br>
                                     <?php if ($request['request_type'] == 'book'): ?>
-                                        <small class="text-muted">Visit library to collect</small>
+                                        <?php if ($request['collected']): ?>
+                                            <small class="text-muted">Collected on: <?php echo date('M d, Y H:i', strtotime($request['collected_at'])); ?></small>
+                                        <?php else: ?>
+                                            <?php if (isset($request['expires_at'])): ?>
+                                                <small class="text-warning">
+                                                    <i class="fas fa-clock"></i> 
+                                                    Expires: <?php echo date('M d, Y H:i', strtotime($request['expires_at'])); ?>
+                                                </small>
+                                                <?php if (strtotime($request['expires_at']) < time()): ?>
+                                                    <br><small class="text-danger"><strong>EXPIRED - Please submit new request</strong></small>
+                                                <?php endif; ?>
+                                            <?php endif; ?>
+                                        <?php endif; ?>
                                     <?php else: ?>
                                         <small class="text-muted">Added to reservation queue</small>
                                     <?php endif; ?>
@@ -316,10 +341,10 @@ $cancelledReservationRequests = array_filter($reservationRequests, function($req
     <?php endif; ?>
 
     <!-- Rejected/Cancelled Requests -->
-    <?php if (count($rejectedBookRequests) > 0 || count($rejectedReservationRequests) > 0 || count($cancelledBookRequests) > 0 || count($cancelledReservationRequests) > 0): ?>
+    <?php if (count($rejectedBookRequests) > 0 || count($rejectedReservationRequests) > 0 || count($cancelledBookRequests) > 0 || count($cancelledReservationRequests) > 0 || count($expiredBookRequests) > 0): ?>
     <div class="card">
         <div class="card-header">
-            <h3>Rejected & Cancelled Requests</h3>
+            <h3>Rejected, Cancelled & Expired Requests</h3>
         </div>
         <div class="card-body">
             <div class="table-container">
@@ -339,7 +364,8 @@ $cancelledReservationRequests = array_filter($reservationRequests, function($req
                             $rejectedBookRequests, 
                             $rejectedReservationRequests, 
                             $cancelledBookRequests, 
-                            $cancelledReservationRequests
+                            $cancelledReservationRequests,
+                            $expiredBookRequests
                         );
                         usort($rejectedCancelledRequests, function($a, $b) {
                             return strtotime($b['request_date']) - strtotime($a['request_date']);
@@ -377,6 +403,8 @@ $cancelledReservationRequests = array_filter($reservationRequests, function($req
                                 <td>
                                     <?php if ($request['status'] == 'rejected'): ?>
                                         <span class="badge badge-danger">Rejected</span>
+                                    <?php elseif ($request['status'] == 'expired'): ?>
+                                        <span class="badge badge-secondary">Expired</span>
                                     <?php else: ?>
                                         <span class="badge badge-secondary">Cancelled</span>
                                     <?php endif; ?>

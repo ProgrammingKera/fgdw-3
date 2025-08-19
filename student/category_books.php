@@ -953,11 +953,11 @@ while ($row = $result->fetch_assoc()) {
                                         </button>
                                     <?php elseif ($book['available_quantity'] > 0): ?>
                                         <button class="action-btn btn-request" onclick="openRequestModal(<?php echo $book['id']; ?>, '<?php echo addslashes($book['book_name']); ?>', '<?php echo addslashes($book['author']); ?>', '<?php echo addslashes($book['book_no']); ?>', <?php echo $book['available_quantity']; ?>)">
-                                            <i class="fas fa-book"></i> Reserve
+                                            <i class="fas fa-book"></i> Request
                                         </button>
                                     <?php else: ?>
                                         <button class="action-btn btn-reserve" onclick="openReservationModal(<?php echo $book['id']; ?>, '<?php echo addslashes($book['book_name']); ?>', '<?php echo addslashes($book['author']); ?>', '<?php echo addslashes($book['book_no']); ?>')">
-                                            <i class="fas fa-bookmark"></i> Request
+                                            <i class="fas fa-bookmark"></i> Reserve
                                         </button>
                                     <?php endif; ?>
                                 </td>
@@ -1083,7 +1083,7 @@ while ($row = $result->fetch_assoc()) {
     <div class="modal-overlay" id="requestModal">
         <div class="modal">
             <div class="modal-header">
-                <h3 class="modal-book_name">Reserve Book</h3>
+                <h3 class="modal-book_name">Request Book</h3>
                 <button class="modal-close" onclick="closeModal('requestModal')">&times;</button>
             </div>
             <div class="modal-body">
@@ -1114,7 +1114,7 @@ while ($row = $result->fetch_assoc()) {
     <div class="modal-overlay" id="reservationModal">
         <div class="modal">
             <div class="modal-header">
-                <h3 class="modal-book_name">Request Book</h3>
+                <h3 class="modal-book_name">Reserve Book</h3>
                 <button class="modal-close" onclick="closeModal('reservationModal')">&times;</button>
             </div>
             <div class="modal-body">

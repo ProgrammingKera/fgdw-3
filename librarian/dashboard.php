@@ -5,6 +5,9 @@ include_once '../includes/header.php';
 // Check if user is a librarian
 checkUserRole('librarian');
 
+// Auto-expire book requests that haven't been collected
+autoExpireBookRequests($conn);
+
 // Auto-process any pending reservations when books become available
 // This runs every time the dashboard loads to ensure reservations are processed
 $autoProcessSql = "
@@ -222,8 +225,22 @@ $stmt->close();
 
 <h1 class="page-title">Librarian Dashboard</h1>
 
-<!-- Stats Cards -->
- 
+<!-- Display Messages -->
+<?php if (isset($_SESSION['dashboard_message'])): ?>
+    <div class="alert alert-<?php echo $_SESSION['dashboard_message_type']; ?> alert-dismissible fade show" role="alert">
+        <i class="fas fa-<?php echo $_SESSION['dashboard_message_type'] == 'success' ? 'check-circle' : 'exclamation-circle'; ?>"></i>
+        <?php echo $_SESSION['dashboard_message']; ?>
+        <button type="button" class="btn-close" onclick="this.parentElement.remove()" aria-label="Close">
+            <span aria-hidden="true">&times;</span>
+        </button>
+    </div>
+    <?php 
+    // Clear the message after displaying
+    unset($_SESSION['dashboard_message']);
+    unset($_SESSION['dashboard_message_type']);
+    ?>
+<?php endif; ?>
+
 <!-- 📷 Stats with Background Images -->
 <div class="dashboard-image-section">
     <div class="overlay">
@@ -249,6 +266,79 @@ $stmt->close();
         </div>
     </div>
 </div>
+
+<!-- User Approval Section - TOP PRIORITY -->
+<?php
+// Get pending user approvals
+$pendingUsers = [];
+$sql = "SELECT * FROM users WHERE approval_status = 'pending' ORDER BY id DESC";
+$result = $conn->query($sql);
+if ($result) {
+    while ($row = $result->fetch_assoc()) {
+        $pendingUsers[] = $row;
+    }
+}
+?>
+
+<?php if (count($pendingUsers) > 0): ?>
+<div class="dashboard-row">
+    <div class="dashboard-col">
+        <div class="card priority-card">
+            <div class="card-header d-flex justify-between align-center">
+                <h3><i class="fas fa-user-clock text-warning"></i> Pending User Approvals</h3>
+                <span class="badge badge-warning"><?php echo count($pendingUsers); ?></span>
+            </div>
+            <div class="card-body">
+                <div class="table-container">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Unique ID</th>
+                                <th>Name</th>
+                                <th>Email</th>
+                                <th>Role</th>
+                                <th>Department</th>
+                                <th>Phone</th>
+                                <th>Registration Date</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($pendingUsers as $user): ?>
+                                <tr>
+                                    <td><strong><?php echo htmlspecialchars($user['unique_id']); ?></strong></td>
+                                    <td><?php echo htmlspecialchars($user['name']); ?></td>
+                                    <td><?php echo htmlspecialchars($user['email']); ?></td>
+                                    <td>
+                                        <span class="badge badge-<?php echo $user['role'] == 'student' ? 'primary' : 'info'; ?>">
+                                            <?php echo ucfirst($user['role']); ?>
+                                        </span>
+                                    </td>
+                                    <td><?php echo htmlspecialchars($user['department']); ?></td>
+                                    <td><?php echo htmlspecialchars($user['phone']); ?></td>
+                                    <td><?php echo date('M d, Y H:i', strtotime($user['created_at'] ?? 'now')); ?></td>
+                                    <td>
+                                        <a href="approve_user.php?id=<?php echo $user['id']; ?>&action=approve" 
+                                           class="btn btn-xs btn-success"
+                                           onclick="return confirm('Approve this user?')">
+                                            <i class="fas fa-check"></i> Approve
+                                        </a>
+                                        <a href="approve_user.php?id=<?php echo $user['id']; ?>&action=reject" 
+                                           class="btn btn-xs btn-danger"
+                                           onclick="return confirm('Reject this user?')">
+                                            <i class="fas fa-times"></i> Reject
+                                        </a>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
 
 <div class="dashboard-row">
     <!-- Recent Activity with Scroll -->
@@ -481,6 +571,8 @@ $stmt->close();
     </div>
 </div>
 
+
+
 <style>
     .dashboard-image-section {
     padding: 50px;
@@ -563,6 +655,87 @@ $stmt->close();
     background-color: white; 
 }*/
 
+/* Alert Styles */
+.alert {
+    margin-bottom: 20px;
+    padding: 15px 20px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    position: relative;
+}
+
+.alert-success {
+    background-color: #d4edda;
+    border-color: #c3e6cb;
+    color: #155724;
+}
+
+.alert-danger {
+    background-color: #f8d7da;
+    border-color: #f5c6cb;
+    color: #721c24;
+}
+
+.alert-warning {
+    background-color: #fff3cd;
+    border-color: #ffeaa7;
+    color: #856404;
+}
+
+.alert-info {
+    background-color: #d1ecf1;
+    border-color: #bee5eb;
+    color: #0c5460;
+}
+
+.alert i {
+    margin-right: 8px;
+}
+
+.alert-dismissible {
+    padding-right: 50px;
+}
+
+.btn-close {
+    position: absolute;
+    top: 15px;
+    right: 15px;
+    background: none;
+    border: none;
+    font-size: 18px;
+    cursor: pointer;
+    color: inherit;
+    opacity: 0.7;
+}
+
+.btn-close:hover {
+    opacity: 1;
+}
+
+/* Priority Card Styles */
+.priority-card {
+    border: 2px solid #ffc107;
+    box-shadow: 0 4px 12px rgba(255, 193, 7, 0.3);
+    background: linear-gradient(135deg, #fff9c4 0%, #ffffff 100%);
+    margin-bottom: 30px;
+}
+
+.priority-card .card-header {
+    background: linear-gradient(135deg, #ffc107 0%, #ffb300 100%);
+    color: #fff;
+    border-bottom: 2px solid #ff8f00;
+}
+
+.priority-card .card-header h3 {
+    color: #fff;
+    margin: 0;
+}
+
+.priority-card .card-header .badge {
+    background-color: #fff;
+    color: #ffc107;
+    font-weight: bold;
+}
 
 .activity-scroll-container {
     max-height: 400px;

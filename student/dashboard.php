@@ -9,6 +9,10 @@ if ($_SESSION['role'] != 'student' && $_SESSION['role'] != 'faculty') {
 
 $userId = $_SESSION['user_id'];
 
+// Auto-expire book requests that haven't been collected
+include_once '../includes/config.php';
+autoExpireBookRequests($conn);
+
 // Get current issued books
 $currentlyIssued = [];
 $sql = "
@@ -44,6 +48,25 @@ $result = $stmt->get_result();
 if ($result) {
     while ($row = $result->fetch_assoc()) {
         $pendingRequests[] = $row;
+    }
+}
+
+// Get approved requests awaiting collection
+$awaitingCollection = [];
+$sql = "
+    SELECT br.*, b.book_name
+    FROM book_requests br
+    JOIN books b ON br.book_id = b.id
+    WHERE br.user_id = ? AND br.status = 'approved' AND br.collected = 0
+    ORDER BY br.approved_at DESC
+";
+$stmt = $conn->prepare($sql);
+$stmt->bind_param("i", $userId);
+$stmt->execute();
+$result = $stmt->get_result();
+if ($result) {
+    while ($row = $result->fetch_assoc()) {
+        $awaitingCollection[] = $row;
     }
 }
 
@@ -100,7 +123,68 @@ if ($result) {
         
     </div>
 
-    <div class="dashboard-col">
+    <?php if (count($awaitingCollection) > 0): ?>
+    <div class="card mb-4">
+        <div class="card-header">
+            <h3><i class="fas fa-clock text-warning"></i> Approved – Awaiting Collection</h3>
+        </div>
+        <div class="card-body">
+            <div class="alert alert-warning">
+                <i class="fas fa-exclamation-triangle"></i>
+                <strong>Important:</strong> You have <?php echo count($awaitingCollection); ?> approved book request(s) waiting for collection. 
+                Please visit the library within the expiration time to collect your books.
+            </div>
+            
+            <div class="table-container">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Book</th>
+                            <th>Approved On</th>
+                            <th>Expires On</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($awaitingCollection as $request): ?>
+                            <tr class="<?php echo strtotime($request['expires_at']) < time() ? 'table-danger' : ''; ?>">
+                                <td><?php echo htmlspecialchars($request['book_name']); ?></td>
+                                <td><?php echo date('M d, Y H:i', strtotime($request['approved_at'])); ?></td>
+                                <td>
+                                    <?php 
+                                    $expiresAt = strtotime($request['expires_at']);
+                                    $now = time();
+                                    echo date('M d, Y H:i', $expiresAt);
+                                    
+                                    if ($expiresAt < $now) {
+                                        echo '<br><small class="text-danger"><strong>EXPIRED</strong></small>';
+                                    } else {
+                                        $hoursLeft = ceil(($expiresAt - $now) / 3600);
+                                        echo '<br><small class="text-info">' . $hoursLeft . ' hours left</small>';
+                                    }
+                                    ?>
+                                </td>
+                                <td>
+                                    <?php if ($expiresAt < $now): ?>
+                                        <span class="badge badge-danger">Expired</span>
+                                    <?php else: ?>
+                                        <span class="badge badge-warning">Approved – Collect from Library</span>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            
+            <div class="text-center">
+                <a href="requests.php" class="btn btn-primary">
+                    <i class="fas fa-list"></i> View All Requests
+                </a>
+            </div>
+        </div>
+    </div>
+    <?php endif; ?>
         <!-- Currently Borrowed Books -->
         <div class="dashboard-col">
             <div class="card">
@@ -181,10 +265,12 @@ if ($result) {
                 </div>
             </div>
         </div>
-    </div>
+    
+
+    <!-- Approved Requests Awaiting Collection -->
+    
 
     <!-- Quick Actions -->
-    
 </div>
 
 <style>

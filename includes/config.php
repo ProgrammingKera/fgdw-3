@@ -3,7 +3,7 @@
 $servername = "localhost";
 $username = "root";
 $password = "";
-$dbname = "fgdcw_bookbridge";
+$dbname = "fgdcw_bookbridgeee";
 
 // Create connection
 $conn = new mysqli($servername, $username, $password);
@@ -53,6 +53,37 @@ function generateUniqueId($conn, $role) {
     } while ($result->num_rows > 0);
     
     return $uniqueId;
+}
+
+// Function to auto-expire approved book requests that haven't been collected
+function autoExpireBookRequests($conn) {
+    // Get expired approved requests
+    $stmt = $conn->prepare("
+        SELECT br.id, br.user_id, b.book_name 
+        FROM book_requests br
+        JOIN books b ON br.book_id = b.id
+        WHERE br.status = 'approved' 
+        AND br.collected = 0 
+        AND br.expires_at < NOW()
+    ");
+    $stmt->execute();
+    $result = $stmt->get_result();
+    
+    $expiredCount = 0;
+    while ($row = $result->fetch_assoc()) {
+        // Mark as expired
+        $updateStmt = $conn->prepare("UPDATE book_requests SET status = 'expired' WHERE id = ?");
+        $updateStmt->bind_param("i", $row['id']);
+        $updateStmt->execute();
+        
+        // Send notification to user
+        $message = "Your approved request for '{$row['book_name']}' has expired because you didn't collect it within 2 days. Please submit a new request if you still need the book.";
+        sendNotification($conn, $row['user_id'], $message);
+        
+        $expiredCount++;
+    }
+    
+    return $expiredCount;
 }
 
 // Function to check login attempts and implement security

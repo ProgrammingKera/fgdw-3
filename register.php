@@ -54,12 +54,14 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             } else {
                 $uniqueId = generateUniqueId($conn, $role);
                 $hashedPassword = password_hash($password, PASSWORD_DEFAULT);
-                $stmt = $conn->prepare("INSERT INTO users (unique_id, name, email, password, role, department, phone) VALUES (?, ?, ?, ?, ?, ?, ?)");
-                $stmt->bind_param("sssssss", $uniqueId, $name, $email, $hashedPassword, $role, $department, $phone);
+                
+                // Insert user with pending approval status
+                $stmt = $conn->prepare("INSERT INTO users (unique_id, name, email, password, role, department, phone, approval_status) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')");
+$stmt->bind_param("sssssss", $uniqueId, $name, $email, $hashedPassword, $role, $department, $phone);
 
                 if ($stmt->execute()) {
                     $generatedId = $uniqueId;
-                    $message = "Registration successful! Your unique ID is: <strong>$uniqueId</strong><br>Please save this ID for login. You can now login using either your email or unique ID.";
+                    $message = "Registration submitted successfully! Your unique ID is: <strong>$uniqueId</strong><br><br><strong>Important:</strong> Your account is pending librarian approval. You will receive a notification once approved and can then login using either your email or unique ID.";
                     $messageType = "success";
                 } else {
                     $message = "Error registering user: " . $stmt->error;

@@ -1,0 +1,132 @@
+<?php
+// Database connection settings
+$servername = "localhost";
+$username = "root";
+$password = "";
+$dbname = "fgdcw_bookbridge";
+
+// Create connection
+$conn = new mysqli($servername, $username, $password);
+
+// Check connection
+if ($conn->connect_error) {
+    die("Connection failed: " . $conn->connect_error);
+}
+
+// Set timezone
+date_default_timezone_set('Asia/Karachi'); 
+$conn->query("SET time_zone = '+05:00'");
+
+// Check if database exists, if not create it
+$sql = "CREATE DATABASE IF NOT EXISTS $dbname";
+if ($conn->query($sql) !== TRUE) {
+    die("Error creating database: " . $conn->error);
+}
+
+// Select the database
+$conn->select_db($dbname);
+
+// Function to generate unique ID
+function generateUniqueId($conn, $role) {
+    $prefix = '';
+    switch($role) {
+        case 'student':
+            $prefix = 'STU';
+            break;
+        case 'faculty':
+            $prefix = 'FAC';
+            break;
+        case 'librarian':
+            $prefix = 'LIB';
+            break;
+    }
+    
+    do {
+        $randomNumber = str_pad(rand(1, 99999), 5, '0', STR_PAD_LEFT);
+        $uniqueId = $prefix . $randomNumber;
+        
+        // Check if this ID already exists
+        $stmt = $conn->prepare("SELECT id FROM users WHERE unique_id = ?");
+        $stmt->bind_param("s", $uniqueId);
+        $stmt->execute();
+        $result = $stmt->get_result();
+    } while ($result->num_rows > 0);
+    
+    return $uniqueId;
+}
+
+// Function to check login attempts and implement security
+function checkLoginAttempts($conn, $identifier, $ipAddress) {
+    // Clean old attempts (older than 60 minutes)
+    $cleanupSql = "DELETE FROM login_attempts WHERE attempt_time < DATE_SUB(NOW(), INTERVAL 60 MINUTE)";
+    $conn->query($cleanupSql);
+    
+    // Check failed attempts in last 60 minutes
+    $stmt = $conn->prepare("
+        SELECT COUNT(*) as failed_attempts, 
+               MAX(attempt_time) as last_attempt
+        FROM login_attempts 
+        WHERE (identifier = ? OR ip_address = ?) 
+        AND success = FALSE 
+        AND attempt_time > DATE_SUB(NOW(), INTERVAL 60 MINUTE)
+    ");
+    $stmt->bind_param("ss", $identifier, $ipAddress);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    $row = $result->fetch_assoc();
+    
+    if ($row['failed_attempts'] >= 3) {
+        $lastAttempt = new DateTime($row['last_attempt']);
+        $now = new DateTime();
+        $timeDiff = $now->getTimestamp() - $lastAttempt->getTimestamp();
+        $blockDuration = 60 * 60; // 60 minutes in seconds
+        
+        if ($timeDiff < $blockDuration) {
+            return array(
+                'blocked' => true,
+                'remaining_time' => ceil(($blockDuration - $timeDiff) / 60),
+                'message' => 'Too many failed login attempts. Please wait ' . ceil(($blockDuration - $timeDiff) / 60) . ' seconds before trying again.'
+            );
+        }
+    }
+    
+    return array('blocked' => false);
+}
+
+// Function to record login attempt
+function recordLoginAttempt($conn, $identifier, $ipAddress, $success) {
+    $stmt = $conn->prepare("INSERT INTO login_attempts (identifier, ip_address, success) VALUES (?, ?, ?)");
+    $stmt->bind_param("ssi", $identifier, $ipAddress, $success);
+    $stmt->execute();
+}
+
+// Function to get user's IP address
+function getUserIpAddress() {
+    if (!empty($_SERVER['HTTP_CLIENT_IP'])) {
+        return $_SERVER['HTTP_CLIENT_IP'];
+    } elseif (!empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
+        return $_SERVER['HTTP_X_FORWARDED_FOR'];
+    } else {
+        return $_SERVER['REMOTE_ADDR'];
+    }
+}
+
+// Calculate fine amount based on days overdue
+/*function calculateFine($dueDate, $returnDate, $finePerDay = 100.00, $userRole = 'student') {
+    // Faculty members are exempt from fines
+    if ($userRole === 'faculty') {
+        return 0;
+    }
+    
+    $due = new DateTime($dueDate);
+    $return = new DateTime($returnDate);
+    $diff = $return->diff($due);
+    
+    if ($return > $due) {
+        $daysOverdue = $diff->days;
+        return $daysOverdue * $finePerDay;
+    }
+    
+    return 0;
+}*/
+?>
